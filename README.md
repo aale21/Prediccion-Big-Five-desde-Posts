@@ -69,8 +69,8 @@ Por qué no se puede bajar mucho más: el modelo final tiene una correlación de
 Requisitos: Python 3.11 o superior y unos 16 GB de RAM (el fichero de posts ocupa 724 MB). Una GPU solo hace falta para el paso de embeddings.
 
 ```bash
-git clone https://github.com/aale21/Prediccion-Big-Five-desde-Texto.git
-cd Prediccion-Big-Five-desde-Texto
+git clone https://github.com/aale21/Prediccion-Big-Five-desde-Posts.git
+cd Prediccion-Big-Five-desde-Posts
 python -m venv .venv
 # Windows
 .venv\Scripts\activate
