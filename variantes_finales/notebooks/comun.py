@@ -118,9 +118,9 @@ def tabla_cv(O, paso_anterior=None):
     return t.round(3)
 
 def guardar(P, nombre):
-    """Guarda el CSV de test en formato de entrega y lo compara con el de la evolución (si existe)."""
+    """Guarda el CSV de test y lo compara con el de la evolución (si existe)."""
     sub = pd.DataFrame(P, columns=RASGOS)
-    sub.insert(0, 'username', test.username.values); sub.insert(0, 'variant_name', nombre); sub.insert(0, 'team_name', 'mi_equipo')
+    sub.insert(0, 'username', test.username.values); sub.insert(0, 'variant_name', nombre)
     ruta = RAIZ / 'variantes_finales' / f'{nombre}.csv'
     if ruta.exists():
         dif = np.abs(pd.read_csv(ruta)[RASGOS].values - P).max()

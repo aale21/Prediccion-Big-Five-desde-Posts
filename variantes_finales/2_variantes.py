@@ -68,7 +68,7 @@ def registrar(num, nombre, desc, R, P, se_queda=True, nota=''):
     print(f'{num:>4} {nombre:32s} CV {r.mean():.3f}  {np.round(r, 2)}  {"" if se_queda else "(descartado)"} {nota}', flush=True)
     if P is not None:
         sub = pd.DataFrame(P, columns=RASGOS)
-        sub.insert(0, 'username', test.username.values); sub.insert(0, 'variant_name', f'{num}_{nombre}'); sub.insert(0, 'team_name', 'mi_equipo')
+        sub.insert(0, 'username', test.username.values); sub.insert(0, 'variant_name', f'{num}_{nombre}')
         sub.to_csv(f'{D}/{num}_{nombre}.csv', index=False)
     return r.mean()
 
@@ -80,7 +80,7 @@ R, _ = cv(lambda j: Kt_todos); best = registrar('01', 'tfidf', 'TF-IDF palabras 
 K = Kt_todos + 0.0005 * K_est
 R, _ = cv(lambda j: K); best = registrar('02', 'tfidf_estilo', '+ 85 features de estilo (categorías de palabras, signos, longitud...)', R[0], test_pred(lambda j: K))
 
-# ---- 03: selección balanceada de 2000 posts (idea del profesor) ----
+# ---- 03: selección balanceada de 2000 posts ----
 Kt_bal = texto('bal2000'); K = Kt_bal + 0.0005 * K_est
 R, _ = cv(lambda j: K); best = registrar('03', 'seleccion_balanceada', '+ TF-IDF con 2000 posts por usuario, 400 relevantes para cada rasgo', R[0], test_pred(lambda j: K))
 
@@ -201,7 +201,7 @@ for num, nombre, desc, Kx, ws in extras:
 
 pd.DataFrame(filas).to_csv(f'{D}/evolucion.csv', index=False)
 
-# ---- ruido de un test de 323 usuarios (como el del leaderboard), con las predicciones fuera de fold ----
+# ---- ruido de un test de 323 usuarios (como el conjunto de test), con las predicciones fuera de fold ----
 _, O_fin = cv(Kf_actual); O_fin = O_fin[0]
 if MEZCLA: O_fin = MEZCLA[0] * O_fin + (1 - MEZCLA[0]) * O_h
 rng = np.random.default_rng(0); nivel = []

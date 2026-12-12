@@ -52,7 +52,7 @@ Por qué no se puede bajar mucho más: el modelo final tiene una correlación de
 .
 ├── estilo.py                     # 85 features de estilo y extracción del MBTI autodeclarado
 ├── seleccion.py                  # selección balanceada de posts por rasgo
-├── reto_modelo_final.ipynb       # notebook con selección balanceada + MBTI autodeclarado
+├── modelo_final.ipynb            # notebook con selección balanceada + MBTI autodeclarado
 ├── variantes_finales/
 │   ├── 1_kernels.py              # TF-IDF, estilo y MBTI -> matrices de similitud
 │   ├── 2_variantes.py            # evalúa los 12 pasos y escribe evolucion.csv
