@@ -1,0 +1,21 @@
+# Datos (no se suben: tamaño y contienen usuarios reales de Reddit)
+posts*.csv
+authors_*.csv
+*.pkl
+
+# Predicciones por usuario generadas por los scripts
+variantes/
+variantes_finales/[0-9]*_*.csv
+
+# Pesados o regenerables
+variantes_finales/cache/
+*.zip
+*.npy
+*.npz
+models--*/
+
+# Python / Jupyter
+__pycache__/
+.ipynb_checkpoints/
+.venv/
+venv/

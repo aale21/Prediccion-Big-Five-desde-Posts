@@ -1,0 +1,15 @@
+paso,variante,descripcion,CV,agreeableness,openness,conscientiousness,extraversion,neuroticism,se_queda,nota
+01,tfidf,"TF-IDF palabras (1-2 gramas) + caracteres (2-5), todos los posts, Ridge",29.172,29.83,26.86,29.59,28.57,31.01,sí,
+02,tfidf_estilo,"+ 85 features de estilo (categorías de palabras, signos, longitud...)",29.07,29.71,26.91,29.52,28.35,30.87,sí,
+03,seleccion_balanceada,"+ TF-IDF con 2000 posts por usuario, 400 relevantes para cada rasgo",29.067,29.7,26.93,29.51,28.37,30.83,sí,
+04,mbti,"+ MBTI autodeclarado (""I'm an INFP""), 4 ejes",28.378,29.14,26.69,28.62,26.88,30.56,sí,
+05,mbti_menciones,"+ MBTI contando todas las menciones de tipos (""infp"", ""intjs""...) y ""I'm an introvert/extrovert"" (peso 0.03)",28.148,28.85,26.6,28.29,26.44,30.56,sí,
+06a,seleccion_por_rasgo,cada rasgo usa sus propios 2000 posts (los más relevantes para ese rasgo),28.158,28.83,26.6,28.28,26.49,30.59,no,"+0.010 frente a la balanceada, no mejora"
+06,seleccion_1000,+ selección balanceada con 1000 posts por usuario en vez de 2000 (200 por rasgo),28.131,28.85,26.6,28.24,26.44,30.52,sí,
+06b,seleccion_3000,selección balanceada con 3000 posts en vez de 2000,28.147,28.87,26.57,28.29,26.45,30.56,no,"+0.016, no mejora"
+07,estilo_no_lineal,"+ kernel RBF sobre el estilo transformado por cuantiles (gamma=2, peso=0.1, alpha=0.3)",28.034,28.8,26.58,28.2,26.21,30.39,sí,
+08,mezcla_arboles,mezcla 90% Ridge + 10% HistGradientBoosting (estilo + MBTI),28.018,28.78,26.55,28.19,26.2,30.38,sí,
+09,mbti_predicho,+ MBTI predicho desde el texto para quien no lo declara (peso 0.1),28.003,28.77,26.55,28.19,26.13,30.37,sí,
+10,posts_autodescriptivos,"+ TF-IDF extra solo de los posts donde el usuario habla de sí mismo (""I am"", ""I feel"", ""my personality""...) (peso 0.4)",27.97,28.74,26.54,28.18,26.06,30.33,sí,
+11,embeddings_bge,+ embeddings bge-base (media y desviación de hasta 2000 posts por usuario) (peso 0.05),27.947,28.75,26.56,28.15,26.0,30.27,sí,
+12,autodescripciones,"+ autodescripciones en primera persona (""my anxiety"", ""I'm shy"", ""I'm lazy""...) (peso 0.01)",27.929,28.76,26.57,28.08,26.0,30.23,sí,
