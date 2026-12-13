@@ -24,6 +24,26 @@ Referencia: predecir siempre la media da **30.38**.
 
 ✗ = descartado (no mejora, sin CSV).
 
+## Segunda fase: pasos 13 a 17 (`9_mejoras.py`)
+
+| Paso | CSV | Qué añade | RMSE CV | agree | open | consc | extra | neuro |
+|---|---|---|---|---|---|---|---|---|
+| 13 | — | + 28 emociones por post (GoEmotions), kernel RBF (peso 0.03) | 27.915 | 28.73 | 26.57 | 28.06 | 26.01 | 30.20 |
+| 14 | — | + embeddings bge de los posts autodescriptivos (peso 0.05) | 27.909 | 28.72 | 26.61 | 28.08 | 25.96 | 30.18 |
+| 15 | `15_arboles_fuertes.csv` | mezcla 75% kernel + 25% media de 5 HistGB sobre estilo, MBTI, emociones y embeddings | 27.857 | 28.68 | 26.58 | 28.04 | 25.94 | 30.04 |
+| 16 | `16_llm_zero_shot.csv` | + valoracion zero-shot de un LLM local (media de 4 pasadas estandarizadas) en el kernel (peso 0.05) y en los arboles; mezcla 75% | **27.499** | 28.36 | 26.58 | 27.58 | 25.52 | 29.45 |
+| 17 | `17_alpha_por_rasgo.csv` | alpha de la kernel ridge por rasgo [0.8, 0.8, 0.8, 0.1, 0.8] | **27.465** | 28.29 | 26.56 | 27.54 | 25.51 | 29.43 |
+
+- **Emociones (13):** un clasificador GoEmotions (`SamLowe/roberta-base-go_emotions`) puntúa 28 emociones en hasta 500 posts por usuario (`6_emociones.py`). Las correlaciones son modestas (amor/enfado con amabilidad, tristeza con neuroticismo, r ≈ 0.13-0.15), pero suman como kernel RBF y en los árboles.
+- **Embeddings autodescriptivos (14):** bge-base solo sobre los posts donde el usuario habla de sí mismo (`7_embeddings_autodescriptivos.py`).
+- **Árboles más fuertes (15):** media de 5 HistGradientBoosting con submuestreo de features, sobre estilo, MBTI, emociones, autodescripciones y PCA de los embeddings.
+- **LLM local zero-shot (16):** `qwen3:4b-instruct` en Ollama lee una muestra de posts de cada usuario (hasta 30 autodescriptivos y 15 más) y devuelve una puntuación 0-100 por rasgo (`8_llm.py`). No ve etiquetas. Cada pasada usa otra muestra; las pasadas se estandarizan y se promedian. Es la mayor mejora desde el MBTI.
+- **Alpha por rasgo (17):** se elige entre 0.1 y 0.8 para cada rasgo; gana también en holdout anidado (27.468 frente a 27.497), así que se conserva.
+
+**Validación sin optimismo:** como varios pasos eligen pesos con la misma CV, el modelo final se mide también con holdout anidado (pesos elegidos en una mitad de los usuarios, error medido en la otra, 10 particiones): **27.468**, frente a 27.927 del paso 12.
+
+**Probado sin ganancia:** reescalar las predicciones (27.931), stacking entre rasgos (28.05), afinar todos los pesos de los kernels a la vez (mejora en la mitad donde se ajusta y empeora en la otra: sobreajuste), una red neuronal con atención sobre los embeddings de los posts (29.81 sola, no suma a la mezcla), ExtraTrees, clasificadores de sentimiento, ironía, lenguaje ofensivo y un BERT de personalidad (+0.001) `gemma3:12b` (no cabe en 8 GB de VRAM: 12 h por pasada) y una pasada del LLM en formato cuestionario TIPI (más débil que la directa y no mejora la media).
+
 ## Las mejoras importantes
 - **MBTI autodeclarado (04, −0.69):** frases en primera persona como "I'm an INFP". Cada eje del MBTI está relacionado con un rasgo del Big Five (I-E con extraversión, T-F con amabilidad, J-P con responsabilidad, N-S con apertura).
 - **MBTI con todas las menciones (05, −0.23):** además de las frases en primera persona, cuenta cuántas veces menciona el usuario tipos de cada letra, en cualquier contexto. Quien habla mucho de "INFP" e "INFJ" suele ser I, N y F. Sube la cobertura del 33 % al 42 % de los usuarios de train.
@@ -48,12 +68,16 @@ Las tres más interesantes: **12** (la mejor), **07** (casi igual de buena con u
 En `notebooks/` hay un notebook por variante (`01_tfidf.ipynb` … `12_autodescripciones.ipynb`), ya ejecutados. Cada uno explica qué añade su paso, muestra el modelo completo con la pieza nueva marcada como `# NUEVO`, la tabla de RMSE por rasgo frente al paso anterior y guarda su CSV. Las funciones comunes están en `notebooks/comun.py`. Leen las matrices de `cache/`, así que cada uno tarda de segundos a un par de minutos.
 
 ## Reproducir
-Desde la carpeta del proyecto, en este orden:
+Desde la carpeta del proyecto, en este orden (los pasos 6 a 9 son de la segunda fase):
 1. `python variantes_finales/1_kernels.py`: TF-IDF de cada selección de posts, features de estilo y MBTI (~1 h).
 2. `python variantes_finales/3_embeddings.py` (opcional, para el paso 11): descarga `BAAI/bge-base-en-v1.5` (~440 MB) de Hugging Face y codifica los posts (~1,5 h en una RTX 4060; en CPU, muchas más).
 3. `python variantes_finales/4_autodescripciones.py`: autodescripciones en primera persona (~3 min).
 4. `python variantes_finales/5_menciones_y_autodescriptivos.py`: MBTI con todas las menciones y TF-IDF de los posts autodescriptivos (~6 min).
 5. `python variantes_finales/2_variantes.py`: evalúa todos los pasos y escribe los CSV y `evolucion.csv` (~30 min).
+6. `python variantes_finales/6_emociones.py`: emociones GoEmotions por post (~6 min en GPU).
+7. `python variantes_finales/7_embeddings_autodescriptivos.py`: embeddings de los posts autodescriptivos (~15 min en GPU).
+8. `python variantes_finales/8_llm.py qwen3:4b-instruct-2507-q4_K_M <semilla>`: valoración del LLM con [Ollama](https://ollama.com) (`ollama pull qwen3:4b-instruct-2507-q4_K_M` antes). ~1,5 h por pasada en una RTX 4060; se usaron las semillas 0, 1, 2 y 3. Con un cuarto argumento `tipi` pide el cuestionario TIPI en vez de los rasgos.
+9. `python variantes_finales/9_mejoras.py`: evalúa los pasos 13 a 17, añade sus filas a `evolucion.csv`, escribe sus CSV y `resumen_final.json` (~40 min).
 
 Todo se calcula desde `posts_v2.csv`, `authors_train.csv` y `authors_test.csv`, sin usar nada de `exp/`.
 Una Ridge sobre las features es matemáticamente igual a una kernel ridge sobre `K = X·Xᵀ`. Por eso se trabaja con matrices de similitud y cada variante tarda segundos. Esto se ha comprobado: el paso 02 da exactamente lo mismo que el notebook (29.055 con la semilla 42).
