@@ -24,25 +24,29 @@ Referencia: predecir siempre la media da **30.38**.
 
 ✗ = descartado (no mejora, sin CSV).
 
-## Segunda fase: pasos 13 a 17 (`9_mejoras.py`)
+## Segunda fase: pasos 13 a 18 (`9_mejoras.py`)
 
 | Paso | CSV | Qué añade | RMSE CV | agree | open | consc | extra | neuro |
 |---|---|---|---|---|---|---|---|---|
 | 13 | — | + 28 emociones por post (GoEmotions), kernel RBF (peso 0.03) | 27.915 | 28.73 | 26.57 | 28.06 | 26.01 | 30.20 |
 | 14 | — | + embeddings bge de los posts autodescriptivos (peso 0.05) | 27.909 | 28.72 | 26.61 | 28.08 | 25.96 | 30.18 |
 | 15 | `15_arboles_fuertes.csv` | mezcla 75% kernel + 25% media de 5 HistGB sobre estilo, MBTI, emociones y embeddings | 27.857 | 28.68 | 26.58 | 28.04 | 25.94 | 30.04 |
-| 16 | `16_llm_zero_shot.csv` | + valoracion zero-shot de un LLM local (media de 4 pasadas estandarizadas) en el kernel (peso 0.05) y en los arboles; mezcla 75% | **27.499** | 28.36 | 26.58 | 27.58 | 25.52 | 29.45 |
-| 17 | `17_alpha_por_rasgo.csv` | alpha de la kernel ridge por rasgo [0.8, 0.8, 0.8, 0.1, 0.8] | **27.465** | 28.29 | 26.56 | 27.54 | 25.51 | 29.43 |
+| 16 | `16_llm_zero_shot.csv` | + valoracion zero-shot de LLM locales (media de 10 pasadas estandarizadas de 3 modelos) en el kernel (peso 0.1) y en los arboles; mezcla 75% | **27.332** | 28.22 | 26.51 | 27.37 | 25.46 | 29.10 |
+| 17 | `17_senales_por_rasgo.csv` | + para cada rasgo, kernel con su eje MBTI (peso 1.0) y con su columna del LLM (peso 0.1) | 27.307 | 28.21 | 26.49 | 27.33 | 25.42 | 29.09 |
+| 18 | `18_alpha_por_rasgo.csv` | alpha de la kernel ridge por rasgo [0.8, 0.8, 0.8, 0.2, 0.8] | **27.260** | 28.12 | 26.45 | 27.26 | 25.42 | 29.04 |
 
 - **Emociones (13):** un clasificador GoEmotions (`SamLowe/roberta-base-go_emotions`) puntúa 28 emociones en hasta 500 posts por usuario (`6_emociones.py`). Las correlaciones son modestas (amor/enfado con amabilidad, tristeza con neuroticismo, r ≈ 0.13-0.15), pero suman como kernel RBF y en los árboles.
 - **Embeddings autodescriptivos (14):** bge-base solo sobre los posts donde el usuario habla de sí mismo (`7_embeddings_autodescriptivos.py`).
 - **Árboles más fuertes (15):** media de 5 HistGradientBoosting con submuestreo de features, sobre estilo, MBTI, emociones, autodescripciones y PCA de los embeddings.
-- **LLM local zero-shot (16):** `qwen3:4b-instruct` en Ollama lee una muestra de posts de cada usuario (hasta 30 autodescriptivos y 15 más) y devuelve una puntuación 0-100 por rasgo (`8_llm.py`). No ve etiquetas. Cada pasada usa otra muestra; las pasadas se estandarizan y se promedian. Es la mayor mejora desde el MBTI.
-- **Alpha por rasgo (17):** se elige entre 0.1 y 0.8 para cada rasgo; gana también en holdout anidado (27.468 frente a 27.497), así que se conserva.
+- **LLM locales zero-shot (16):** un LLM en Ollama lee una muestra de posts de cada usuario (hasta 30 autodescriptivos y 15 más) y devuelve una puntuación 0-100 por rasgo (`8_llm.py`). No ve etiquetas. Cada pasada usa otra muestra; las pasadas se estandarizan y se promedian. Se usan 10 pasadas: 5 de `qwen3:4b-instruct` (semillas 0-4), 1 de `llama3.1:8b`, 1 de `mistral:7b` y 3 en modo `emocional` (qwen semillas 5 y 6, llama semilla 1). El modo emocional quita los posts repetidos y prioriza los que tienen palabras con carga emocional (idea del filtrado de frases neutras de Majumder et al., 2017), y cada pasada así aporta más que una normal. Es la mayor mejora desde el MBTI.
+- **Señales por rasgo (17):** para cada rasgo, un kernel con su eje MBTI (I/E para extraversión, T/F amabilidad, J/P responsabilidad, N/S apertura) y otro con su propia columna de la valoración del LLM, con un peso común. Holdout anidado 27.310 frente a 27.333.
+- **Alpha por rasgo (18):** se elige entre 0.1 y 0.8 para cada rasgo; gana también en holdout anidado (27.261 frente a 27.304), así que se conserva.
 
-**Validación sin optimismo:** como varios pasos eligen pesos con la misma CV, el modelo final se mide también con holdout anidado (pesos elegidos en una mitad de los usuarios, error medido en la otra, 10 particiones): **27.468**, frente a 27.927 del paso 12.
+Cada modelo de LLM se añadió a la media solo si bajaba el holdout anidado. Se quedaron fuera `qwen2.5:7b` (27.361 frente a 27.355) y `qwen3:8b` (27.315 frente a 27.296).
 
-**Probado sin ganancia:** reescalar las predicciones (27.931), stacking entre rasgos (28.05), afinar todos los pesos de los kernels a la vez (mejora en la mitad donde se ajusta y empeora en la otra: sobreajuste), una red neuronal con atención sobre los embeddings de los posts (29.81 sola, no suma a la mezcla), ExtraTrees, clasificadores de sentimiento, ironía, lenguaje ofensivo y un BERT de personalidad (+0.001) `gemma3:12b` (no cabe en 8 GB de VRAM: 12 h por pasada) y una pasada del LLM en formato cuestionario TIPI (más débil que la directa y no mejora la media).
+**Validación sin optimismo:** como varios pasos eligen pesos con la misma CV, el modelo final se mide también con holdout anidado (pesos elegidos en una mitad de los usuarios, error medido en la otra, 10 particiones): **27.261**, frente a 27.927 del paso 12.
+
+**Probado sin ganancia:** reescalar las predicciones (27.931), stacking entre rasgos (28.05), afinar todos los pesos de los kernels a la vez (mejora en la mitad donde se ajusta y empeora en la otra: sobreajuste), una red neuronal con atención sobre los embeddings de los posts (29.81 sola, no suma a la mezcla), ExtraTrees, clasificadores de sentimiento, ironía, lenguaje ofensivo y un BERT de personalidad (+0.001) `gemma3:12b` (no cabe en 8 GB de VRAM: 12 h por pasada) una pasada del LLM en formato cuestionario TIPI (más débil que la directa y no mejora la media), promediar primero por modelo en vez de por pasada, kernels por rasgo con las categorías léxicas y emociones que la literatura asocia a cada rasgo, mezcla kernel/árboles distinta por rasgo, encoger las predicciones hacia la media según el número de posts del usuario, alpha mayor que 0.8, las menciones del test usado (understandmyself, truity, ipip...) como feature (-0.004, despreciable) y dar a los árboles la media de cada LLM por separado. Otros LLM probados: `deepseek-r1:8b` (demasiado lento), `gemma3:4b` (devuelve JSON vacío a menudo) y `salamandra-7b` (responde siempre 50).
 
 ## Las mejoras importantes
 - **MBTI autodeclarado (04, −0.69):** frases en primera persona como "I'm an INFP". Cada eje del MBTI está relacionado con un rasgo del Big Five (I-E con extraversión, T-F con amabilidad, J-P con responsabilidad, N-S con apertura).
@@ -76,8 +80,8 @@ Desde la carpeta del proyecto, en este orden (los pasos 6 a 9 son de la segunda 
 5. `python variantes_finales/2_variantes.py`: evalúa todos los pasos y escribe los CSV y `evolucion.csv` (~30 min).
 6. `python variantes_finales/6_emociones.py`: emociones GoEmotions por post (~6 min en GPU).
 7. `python variantes_finales/7_embeddings_autodescriptivos.py`: embeddings de los posts autodescriptivos (~15 min en GPU).
-8. `python variantes_finales/8_llm.py qwen3:4b-instruct-2507-q4_K_M <semilla>`: valoración del LLM con [Ollama](https://ollama.com) (`ollama pull qwen3:4b-instruct-2507-q4_K_M` antes). ~1,5 h por pasada en una RTX 4060; se usaron las semillas 0, 1, 2 y 3. Con un cuarto argumento `tipi` pide el cuestionario TIPI en vez de los rasgos.
-9. `python variantes_finales/9_mejoras.py`: evalúa los pasos 13 a 17, añade sus filas a `evolucion.csv`, escribe sus CSV y `resumen_final.json` (~40 min).
+8. `python variantes_finales/8_llm.py qwen3:4b-instruct-2507-q4_K_M <semilla>`: valoración del LLM con [Ollama](https://ollama.com) (`ollama pull qwen3:4b-instruct-2507-q4_K_M` antes). ~1,5 h por pasada en una RTX 4060; para el modelo final: `qwen3:4b-instruct-2507-q4_K_M` con semillas 0 a 4, `llama3.1:8b 0`, `mistral:7b 0`, y en modo emocional `qwen3:4b-instruct-2507-q4_K_M 5 emocional`, `qwen3:4b-instruct-2507-q4_K_M 6 emocional` y `llama3.1:8b 1 emocional`. Con el tercer argumento `tipi` pide el cuestionario TIPI en vez de los rasgos. `9_mejoras.py` promedia todos los ficheros `cache/llm_*.jsonl` que encuentre.
+9. `python variantes_finales/9_mejoras.py`: evalúa los pasos 13 a 18, añade sus filas a `evolucion.csv`, escribe sus CSV y `resumen_final.json` (~1,5 h).
 
 Todo se calcula desde `posts_v2.csv`, `authors_train.csv` y `authors_test.csv`, sin usar nada de `exp/`.
 Una Ridge sobre las features es matemáticamente igual a una kernel ridge sobre `K = X·Xᵀ`. Por eso se trabaja con matrices de similitud y cada variante tarda segundos. Esto se ha comprobado: el paso 02 da exactamente lo mismo que el notebook (29.055 con la semilla 42).

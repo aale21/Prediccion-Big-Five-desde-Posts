@@ -4,7 +4,7 @@ una mitad de los usuarios y medir en la otra), que no es optimista.
 Necesita la cache de los pasos 1-8 (el LLM del paso 8 al menos con una pasada).
     python variantes_finales/9_mejoras.py
 """
-import os, glob, json
+import os, re, glob, json
 os.environ.setdefault('OMP_NUM_THREADS', '8'); os.environ.setdefault('MKL_NUM_THREADS', '8')
 import numpy as np, pandas as pd
 from sklearn.model_selection import KFold
@@ -34,18 +34,20 @@ def kfit(K, tri, y):
     return pred
 def rmse(p, y): ok = ~np.isnan(y); return np.sqrt(np.mean((p[ok] - y[ok]) ** 2))
 def cv_k(K, alphas=None):
-    """OOF [semilla, rasgo, usuario]; con alphas (lista) devuelve [alpha, semilla, rasgo, usuario]."""
+    """K: matriz comun o funcion j -> matriz del rasgo j. OOF [semilla, rasgo, usuario];
+    con alphas (lista) devuelve [alpha, semilla, rasgo, usuario]."""
     al = (ALPHA,) if alphas is None else alphas
     O = np.zeros((len(al), len(SEEDS), 5, NTR))
     for j in range(5):
+        Kj = K(j) if callable(K) else K
         for si, s in enumerate(SEEDS):
             for tri, vai in SPL[(j, s)]:
-                p = kfit(K, tri, Y[:, j])
+                p = kfit(Kj, tri, Y[:, j])
                 for ai, a in enumerate(al): O[ai, si, j, vai] = np.clip(p(vai, a), 0, 100)
     return O[0] if alphas is None else O
 def test_k(K, alpha_rasgo=None):
     al = alpha_rasgo or [ALPHA] * 5
-    return np.column_stack([np.clip(kfit(K, np.flatnonzero(~np.isnan(Y[:, j])), Y[:, j])(TE, al[j]), 0, 100) for j in range(5)])
+    return np.column_stack([np.clip(kfit(K(j) if callable(K) else K, np.flatnonzero(~np.isnan(Y[:, j])), Y[:, j])(TE, al[j]), 0, 100) for j in range(5)])
 def arbol(rs): return HistGradientBoostingRegressor(max_iter=500, learning_rate=0.03, max_leaf_nodes=15, min_samples_leaf=30,
                                                     l2_regularization=2.0, max_features=0.5, random_state=rs)
 def cv_t(F, n=5):
@@ -132,12 +134,13 @@ if res[b].mean() < best:
     registrar('15', 'arboles_fuertes', f'mezcla {b:.0%} kernel + {1 - b:.0%} media de 5 HistGB sobre estilo, MBTI, emociones y embeddings', res[b], b * Pk + (1 - b) * Pt)
 
 # ---- 16: valoracion zero-shot de un LLM local (8_llm.py), media de todas las pasadas ----
-pasadas = []
+pasadas, modelos = [], set()
 for f in sorted(glob.glob(f'{C}/llm_*.jsonl')):
+    modelos.add(re.sub(r'(_s\d+)?(_emo|_tipi)?\.jsonl$', '', os.path.basename(f))[4:])
     d = pd.DataFrame([json.loads(l) for l in open(f)]).drop_duplicates('i').set_index('i').reindex(range(N))
     v = d[RASGOS].values; pasadas.append((v - np.nanmean(v, 0)) / np.nanstd(v, 0))   # cada pasada en unidades tipicas
 Lm = np.nanmean(np.stack(pasadas), 0); cob = ~np.isnan(Lm).any(1); Lm = np.where(np.isnan(Lm), np.nanmean(Lm, 0), Lm)
-print('pasadas del LLM:', len(pasadas), ' cobertura', round(cob.mean(), 3), flush=True)
+print('pasadas del LLM:', len(pasadas), ' modelos', sorted(modelos), ' cobertura', round(cob.mean(), 3), flush=True)
 K_llm = lineal(np.column_stack([Lm, cob]))
 resk = {w: cv_k(K + w * K_llm) for w in (0.03, 0.05, 0.1, 0.2)}
 w = min(resk, key=lambda k: sc(resk[k]).mean())
@@ -146,12 +149,28 @@ res = {bb: sc(bb * resk[w] + (1 - bb) * Ot2) for bb in (0.9, 0.85, 0.8, 0.75, 0.
 bb = min(res, key=lambda k: res[k].mean())
 if res[bb].mean() < best:
     K = K + w * K_llm; best = res[bb].mean(); Pk = test_k(K); Pt = test_t(Ft2); b, Ok, Ot = bb, resk[w], Ot2
-    registrar('16', 'llm_zero_shot', f'+ valoracion zero-shot de un LLM local (media de {len(pasadas)} pasadas estandarizadas) en el kernel (peso {w}) y en los arboles; mezcla {bb:.0%}', res[bb], bb * Pk + (1 - bb) * Pt)
+    registrar('16', 'llm_zero_shot', f'+ valoracion zero-shot de LLM locales (media de {len(pasadas)} pasadas estandarizadas de {len(modelos)} modelos) en el kernel (peso {w}) y en los arboles; mezcla {bb:.0%}', res[bb], bb * Pk + (1 - bb) * Pt)
 
 grid = [(x, 1 - x) for x in (0.95, 0.9, 0.85, 0.8, 0.75, 0.7, 0.65)]
 n12 = nested([O12], [(1.0,)]); nfin = nested([Ok, Ot], grid)
 
-# ---- 17: alpha de la kernel ridge elegido por rasgo (5 parametros; se comprueba con holdout anidado) ----
+# ---- 17: senales especificas de cada rasgo, con un peso compartido por todos los rasgos ----
+# Para el rasgo j se anade un kernel con su eje MBTI (I/E -> extraversion, T/F -> amabilidad, J/P -> responsabilidad,
+# N/S -> apertura; neuroticismo no tiene eje) y otro con la columna j de la valoracion del LLM.
+EJE = {3: 0, 0: 2, 2: 3, 1: 1}
+Kmb = [np.outer(M[:, EJE[j]] + L[:, EJE[j]], M[:, EJE[j]] + L[:, EJE[j]]) if j in EJE else np.zeros((N, N)) for j in range(5)]
+Lz = (Lm - Lm[:NTR].mean(0)) / Lm[:NTR].std(0); Kll = [np.outer(Lz[:, j], Lz[:, j]) for j in range(5)]
+res = {(wm, wl): cv_k(lambda j, wm=wm, wl=wl: K + wm * Kmb[j] + wl * Kll[j]) for wm in (0.1, 0.3, 1.0) for wl in (0, 0.05, 0.1)}
+wm, wl = min(res, key=lambda k: sc(b * res[k] + (1 - b) * Ot).mean())
+n17 = nested([res[(wm, wl)], Ot], grid)
+print(f'senales por rasgo (MBTI {wm}, LLM {wl}): holdout anidado {n17:.3f} frente a {nfin:.3f}', flush=True)
+if n17 < nfin - 0.005:
+    K_base = K; K = lambda j, wm=wm, wl=wl: K_base + wm * Kmb[j] + wl * Kll[j]
+    Ok = res[(wm, wl)]; best = sc(b * Ok + (1 - b) * Ot).mean(); nfin = n17
+    registrar('17', 'senales_por_rasgo', f'+ para cada rasgo, kernel con su eje MBTI (peso {wm}) y con su columna del LLM (peso {wl})',
+              sc(b * Ok + (1 - b) * Ot), b * test_k(K) + (1 - b) * Pt)
+
+# ---- 18: alpha de la kernel ridge elegido por rasgo (5 parametros; se comprueba con holdout anidado) ----
 AL = (0.1, 0.2, 0.3, 0.5, 0.8); Oa = cv_k(K, AL)
 def mezcla_alpha(sel): return np.stack([b * Oa[sel[j], :, j] + (1 - b) * Ot[:, j] for j in range(5)], 1)
 sel = [min(range(len(AL)), key=lambda ai: np.mean([rmse(b * Oa[ai, si, j] + (1 - b) * Ot[si, j], Y[:, j]) for si in range(len(SEEDS))])) for j in range(5)]
@@ -164,14 +183,14 @@ for _ in range(10):
             f = lambda ai, idx: np.mean([rmse(b * Oa[ai, si, j, idx] + (1 - b) * Ot[si, j, idx], Y[idx, j]) for si in range(len(SEEDS))])
             tot.append(f(min(range(len(AL)), key=lambda ai: f(ai, a_)), b_))
         na.append(np.mean(tot))
-na = np.mean(na); nfin_b = nested([Ok, Ot], [(b, 1 - b)])
+na = np.mean(na); nfin_b = nested([Ok, Ot], [(b, 1 - b)])   # misma b fija, para comparar solo el efecto del alpha
 print(f'alpha por rasgo {[AL[s] for s in sel]}: holdout anidado {na:.3f} frente a {nfin_b:.3f} con alpha {ALPHA}', flush=True)
 if na < nfin_b - 0.005:
-    r17 = sc(mezcla_alpha(sel)); best = r17.mean(); nfin = na
-    registrar('17', 'alpha_por_rasgo', f'alpha de la kernel ridge por rasgo {[AL[s] for s in sel]}', r17, b * test_k(K, [AL[s] for s in sel]) + (1 - b) * Pt)
+    r18 = sc(mezcla_alpha(sel)); best = r18.mean(); nfin = na
+    registrar('18', 'alpha_por_rasgo', f'alpha de la kernel ridge por rasgo {[AL[s] for s in sel]}', r18, b * test_k(K, [AL[s] for s in sel]) + (1 - b) * Pt)
 print(f'holdout anidado: paso 12 {n12:.3f}  final {nfin:.3f}', flush=True)
 ev = pd.read_csv(f'{D}/evolucion.csv', dtype={'paso': str}); ev = ev[~ev.paso.isin([f['paso'] for f in filas])]
 pd.concat([ev, pd.DataFrame(filas)]).to_csv(f'{D}/evolucion.csv', index=False)
-json.dump(dict(cv_final=round(best, 3), holdout_anidado_12=round(n12, 3), holdout_anidado_final=round(nfin, 3), pasadas_llm=len(pasadas)),
+json.dump(dict(cv_final=round(best, 3), holdout_anidado_12=round(n12, 3), holdout_anidado_final=round(nfin, 3), pasadas_llm=len(pasadas), modelos_llm=sorted(modelos)),
           open(f'{D}/resumen_final.json', 'w'), indent=1)
 print('fin', flush=True)
