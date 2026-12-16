@@ -13,7 +13,7 @@ El conjunto de datos tiene 1288 usuarios con etiquetas para entrenar, 323 sin et
 
 ## Resultados
 
-Partiendo de un TF-IDF + Ridge clásico, el error en validación cruzada (5 folds repetidos con 3 semillas) baja de **29.17 a 27.19**. Como referencia, predecir siempre la media da **30.38**. El mayor salto de la segunda fase viene de pedir a varios LLM locales que valoren la personalidad de cada usuario a partir de sus posts, sin ver ninguna etiqueta.
+Partiendo de un TF-IDF + Ridge clásico, el error en validación cruzada (5 folds repetidos con 3 semillas) baja de **29.17 a 27.17**. Como referencia, predecir siempre la media da **30.38**. El mayor salto de la segunda fase viene de pedir a varios LLM locales que valoren la personalidad de cada usuario a partir de sus posts, sin ver ninguna etiqueta.
 
 | Paso | Qué añade | RMSE CV | Cambio |
 |---|---|---|---|
@@ -32,13 +32,13 @@ Partiendo de un TF-IDF + Ridge clásico, el error en validación cruzada (5 fold
 | 13 | + 28 emociones por post (clasificador GoEmotions), kernel RBF | 27.915 | -0.014 |
 | 14 | + embeddings bge de los posts autodescriptivos | 27.909 | -0.006 |
 | 15 | + árboles más fuertes: media de 5 HistGradientBoosting sobre estilo, MBTI, emociones y embeddings | 27.857 | -0.052 |
-| 16 | + valoración zero-shot de LLM locales (qwen3 4B, Llama 3.1 8B y Mistral 7B; media de 17 pasadas) | **27.261** | **-0.596** |
-| 17 | + señales propias de cada rasgo: su eje MBTI y su columna de la valoración del LLM | 27.234 | -0.027 |
-| 18 | Alpha de la kernel ridge elegido por rasgo | **27.186** | -0.048 |
+| 16 | + valoración zero-shot de LLM locales (qwen3 4B, Llama 3.1 8B y Mistral 7B; media de 19 pasadas) | **27.240** | **-0.616** |
+| 17 | + señales propias de cada rasgo: su eje MBTI y su columna de la valoración del LLM | 27.213 | -0.027 |
+| 18 | Alpha de la kernel ridge elegido por rasgo | **27.165** | -0.048 |
 
-RMSE por rasgo del modelo final (paso 18): amabilidad 28.14, apertura 26.28, responsabilidad 27.22, extraversión 25.35, neuroticismo 28.94.
+RMSE por rasgo del modelo final (paso 18): amabilidad 28.13, apertura 26.22, responsabilidad 27.20, extraversión 25.34, neuroticismo 28.94.
 
-Los pasos 07 a 18 eligen algún peso con la misma CV, así que su cifra podría ser algo optimista. Para comprobarlo, el modelo final se evalúa también con **holdout anidado**: los pesos se eligen en una mitad de los usuarios y el error se mide en la otra (10 particiones). Da **27.187**, frente a 27.927 del paso 12, así que la mejora no es sobreajuste.
+Los pasos 07 a 18 eligen algún peso con la misma CV, así que su cifra podría ser algo optimista. Para comprobarlo, el modelo final se evalúa también con **holdout anidado**: los pesos se eligen en una mitad de los usuarios y el error se mide en la otra (10 particiones). Da **27.165**, frente a 27.927 del paso 12, así que la mejora no es sobreajuste.
 
 En el conjunto de test oculto, el modelo del paso 02 obtuvo 29.18 (unas décimas peor que su CV). Con 323 usuarios de test, el ruido del propio test es de unos ±0.37, así que diferencias pequeñas entre modelos son en buena parte suerte.
 
@@ -52,7 +52,7 @@ La tabla completa, con el detalle por rasgo y las ideas descartadas, está en [`
 4. **MBTI autodeclarado.** Mucha gente en Reddit dice su tipo ("INTJ here", "fellow INFPs"). Cada eje del MBTI está relacionado con un rasgo Big Five (I/E con extraversión r = -0.70, T/F con amabilidad, J/P con responsabilidad, N/S con apertura). Para quien no lo declara, un modelo auxiliar predice las letras desde el texto.
 5. **Señales extra.** Posts donde el usuario habla de sí mismo, autodescripciones ("I'm lazy", "my anxiety") y embeddings semánticos `BAAI/bge-base-en-v1.5`.
 6. **Emociones.** Un clasificador GoEmotions (`SamLowe/roberta-base-go_emotions`) puntúa 28 emociones en hasta 500 posts por usuario; la media y la dispersión por usuario entran como kernel RBF y en los árboles.
-7. **LLM locales zero-shot.** Varios LLM pequeños servidos con Ollama (`qwen3:4b-instruct`, `llama3.1:8b` y `mistral:7b`) leen una muestra de posts de cada usuario (sobre todo los autodescriptivos) y devuelven una puntuación de 0 a 100 por rasgo. No ven ninguna etiqueta: es una feature más. Cada pasada usa otra muestra de posts y se promedian las 17 pasadas, estandarizadas. Diez de ellas usan una muestra "emocional": sin posts repetidos y con prioridad para los posts con palabras de carga emocional, que resultó más informativa. Es la pieza que más aporta desde el MBTI.
+7. **LLM locales zero-shot.** Varios LLM pequeños servidos con Ollama (`qwen3:4b-instruct`, `llama3.1:8b` y `mistral:7b`) leen una muestra de posts de cada usuario (sobre todo los autodescriptivos) y devuelven una puntuación de 0 a 100 por rasgo. No ven ninguna etiqueta: es una feature más. Cada pasada usa otra muestra de posts y se promedian las 19 pasadas, estandarizadas. Doce de ellas usan una muestra "emocional": sin posts repetidos y con prioridad para los posts con palabras de carga emocional, que resultó más informativa. Es la pieza que más aporta desde el MBTI.
 8. **Señales por rasgo.** Para cada rasgo se añade un kernel con su eje MBTI relacionado y otro con su propia columna de la valoración del LLM, de modo que cada modelo da más peso a la señal que le corresponde.
 9. **Mezcla.** Las piezas se combinan como suma ponderada de kernels (kernel ridge) y se mezclan con la media de 5 HistGradientBoosting.
 

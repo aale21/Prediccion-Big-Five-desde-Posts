@@ -1,8 +1,8 @@
 {
- "cv_final": 27.186,
+ "cv_final": 27.165,
  "holdout_anidado_12": 27.927,
- "holdout_anidado_final": 27.187,
- "pasadas_llm": 17,
+ "holdout_anidado_final": 27.165,
+ "pasadas_llm": 19,
  "modelos_llm": [
   "llama3_1_8b",
   "mistral_7b",
